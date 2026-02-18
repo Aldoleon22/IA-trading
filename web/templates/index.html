@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Bot LLM</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+    <div class="header-left">
+        <div class="logo">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+            </svg>
+            Trading Bot LLM
+        </div>
+        <span id="modeBadge" class="badge badge-paper">PAPER</span>
+        <span id="statusBadge" class="badge badge-running">RUNNING</span>
+    </div>
+    <div class="header-right">
+        <div class="model-info">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"></path>
+            </svg>
+            <span>Ollama / Mistral</span>
+        </div>
+        <div class="connection-status">
+            <span id="connDot" class="dot dot-red"></span>
+            <span id="connText">Connecting...</span>
+        </div>
+        <span id="lastUpdate" style="color: var(--text-dim);">--:--:--</span>
+    </div>
+</header>
+
+<!-- Stats Bar -->
+<div class="stats-bar">
+    <div class="stat-card">
+        <div class="stat-label">Balance</div>
+        <div id="balance" class="stat-value neutral">$10,000.00</div>
+        <div id="balanceSub" class="stat-sub">Initial: $10,000.00</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Equity</div>
+        <div id="equity" class="stat-value neutral">$10,000.00</div>
+        <div id="equitySub" class="stat-sub">+$0.00 (0.0%)</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Drawdown</div>
+        <div id="drawdown" class="stat-value positive">0.0%</div>
+        <div id="drawdownSub" class="stat-sub">Max: 10%</div>
+        <div class="drawdown-bar">
+            <div id="ddBar" class="drawdown-fill" style="width: 0%; background: var(--green);"></div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Positions</div>
+        <div id="posCount" class="stat-value neutral">0 / 4</div>
+        <div class="stat-sub">Max concurrent</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Win Rate</div>
+        <div id="winRate" class="stat-value neutral">0.0%</div>
+        <div id="winRateSub" class="stat-sub">0W / 0L (0 total)</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Total PnL</div>
+        <div id="totalPnl" class="stat-value neutral">$0.00</div>
+        <div id="totalPnlSub" class="stat-sub">Avg: $0.00 per trade</div>
+    </div>
+</div>
+
+<!-- Main Content -->
+<div class="main-grid">
+
+    <!-- Chart Section -->
+    <div class="card chart-section">
+        <div class="card-header">
+            <div class="card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" stroke-width="2">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                </svg>
+                Price Chart
+            </div>
+            <div class="chart-tabs" id="chartTabs">
+                <button class="chart-tab active" onclick="switchChart('BTC', this)">BTC</button>
+                <button class="chart-tab" onclick="switchChart('ETH', this)">ETH</button>
+                <button class="chart-tab" onclick="switchChart('SOL', this)">SOL</button>
+                <button class="chart-tab" onclick="switchChart('BNB', this)">BNB</button>
+                <button class="chart-tab" onclick="switchChart('XRP', this)">XRP</button>
+                <button class="chart-tab" onclick="switchChart('ADA', this)">ADA</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="chartContainer" class="chart-container"></div>
+        </div>
+    </div>
+
+    <!-- Signals Table -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <path d="M12 8v4l3 3"></path>
+                </svg>
+                LLM Signals
+            </div>
+            <span class="badge badge-paper" style="font-size:10px;">AI Analysis</span>
+        </div>
+        <div class="card-body" style="overflow-x: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Pair</th>
+                        <th>Signal</th>
+                        <th>Confidence</th>
+                        <th>Entry</th>
+                        <th>SL</th>
+                        <th>TP</th>
+                        <th>Reasoning</th>
+                    </tr>
+                </thead>
+                <tbody id="signalsBody">
+                    <tr><td colspan="7" class="empty-state">En attente de connexion...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Positions Table -->
+    <div class="card">
+        <div class="card-header">
+            <div class="card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2">
+                    <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                    <path d="M8 21h8M12 17v4"></path>
+                </svg>
+                Open Positions
+            </div>
+        </div>
+        <div class="card-body" style="overflow-x: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Pair</th>
+                        <th>Side</th>
+                        <th>Entry</th>
+                        <th>Current</th>
+                        <th>PnL</th>
+                        <th>PnL %</th>
+                        <th>Lev.</th>
+                        <th>Duration</th>
+                    </tr>
+                </thead>
+                <tbody id="positionsBody">
+                    <tr><td colspan="8" class="empty-state">Aucune position ouverte</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Trade History -->
+    <div class="card history-section">
+        <div class="card-header">
+            <div class="card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2">
+                    <path d="M12 8v4l3 3"></path>
+                    <circle cx="12" cy="12" r="10"></circle>
+                </svg>
+                Trade History
+            </div>
+        </div>
+        <div class="card-body" style="overflow-x: auto; max-height: 300px; overflow-y: auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Pair</th>
+                        <th>Side</th>
+                        <th>Entry &rarr; Exit</th>
+                        <th>PnL</th>
+                        <th>PnL %</th>
+                        <th>Reason</th>
+                        <th>Time</th>
+                    </tr>
+                </thead>
+                <tbody id="historyBody">
+                    <tr><td colspan="7" class="empty-state">Aucun trade terminé</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<script src="/static/js/dashboard.js"></script>
+</body>
+</html>
