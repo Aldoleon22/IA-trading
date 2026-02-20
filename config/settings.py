@@ -124,6 +124,9 @@ class BotSettings(BaseSettings):
     max_same_direction: int = 6  # 6 positions dans la même direction (était 3)
     # Cooldown après une perte (0 = désactivé)
     cooldown_after_loss_minutes: int = 0
+    # Filtre liquidité : volume 24h minimum/maximum (USDT). 0 = désactivé
+    min_volume_24h_usdt: float = 50_000_000  # 50M USDT minimum
+    max_volume_24h_usdt: float = 0  # 0 = pas de max
     min_risk_reward_ratio: float = 1.2  # Ratio 1:1.2 minimum (était 1.5)
     min_confidence: float = 0.55  # Prend plus de trades (était 0.65)
 

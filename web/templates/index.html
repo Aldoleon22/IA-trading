@@ -22,6 +22,12 @@
         <span id="statusBadge" class="badge badge-running">RUNNING</span>
     </div>
     <div class="header-right">
+        <button class="btn-settings" onclick="toggleSettings()" title="Settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+        </button>
         <div class="model-info">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="12" cy="12" r="3"></circle>
@@ -144,7 +150,7 @@
             </div>
         </div>
         <div class="card-body" style="overflow-x: auto;">
-            <table class="data-table">
+            <table id="positionsTable" class="data-table">
                 <thead>
                     <tr>
                         <th>Pair</th>
@@ -155,10 +161,11 @@
                         <th>PnL %</th>
                         <th>Lev.</th>
                         <th>Duration</th>
+                        <th class="col-action">Action</th>
                     </tr>
                 </thead>
                 <tbody id="positionsBody">
-                    <tr><td colspan="8" class="empty-state">Aucune position ouverte</td></tr>
+                    <tr><td colspan="9" class="empty-state">Aucune position ouverte</td></tr>
                 </tbody>
             </table>
         </div>
@@ -174,8 +181,29 @@
                 </svg>
                 Trade History
             </div>
+            <div class="history-header-actions">
+                <button id="historyToggle" class="btn-toggle-history" onclick="toggleHistoryMode()">View All</button>
+            </div>
         </div>
-        <div class="card-body" style="overflow-x: auto; max-height: 300px; overflow-y: auto;">
+        <div id="historyFilters" class="history-filters" style="display:none;">
+            <select id="filterSide" onchange="loadHistory(1)">
+                <option value="all">All Sides</option>
+                <option value="LONG">LONG</option>
+                <option value="SHORT">SHORT</option>
+            </select>
+            <select id="filterSymbol" onchange="loadHistory(1)">
+                <option value="all">All Pairs</option>
+            </select>
+            <button class="btn-export" onclick="exportCSV()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Export CSV
+            </button>
+        </div>
+        <div class="card-body" style="overflow-x: auto; max-height: 400px; overflow-y: auto;">
             <table class="data-table">
                 <thead>
                     <tr>
@@ -184,18 +212,97 @@
                         <th>Entry &rarr; Exit</th>
                         <th>PnL</th>
                         <th>PnL %</th>
+                        <th>Lev.</th>
                         <th>Reason</th>
                         <th>Time</th>
                     </tr>
                 </thead>
                 <tbody id="historyBody">
-                    <tr><td colspan="7" class="empty-state">Aucun trade terminé</td></tr>
+                    <tr><td colspan="8" class="empty-state">Aucun trade termine</td></tr>
                 </tbody>
             </table>
+        </div>
+        <div id="historyPagination" class="pagination" style="display:none;">
+            <button onclick="loadHistory(currentHistoryPage - 1)" id="prevPage" disabled>&#9664; Prev</button>
+            <span id="pageInfo">Page 1 / 1</span>
+            <button onclick="loadHistory(currentHistoryPage + 1)" id="nextPage" disabled>Next &#9654;</button>
         </div>
     </div>
 
 </div>
+
+<!-- Settings Panel -->
+<div id="settingsOverlay" class="settings-overlay" onclick="toggleSettings()"></div>
+<div id="settingsPanel" class="settings-panel">
+    <div class="settings-header">
+        <h3>Settings</h3>
+        <button class="btn-close-panel" onclick="toggleSettings()">&times;</button>
+    </div>
+    <div class="settings-body">
+        <div class="settings-group">
+            <h4>Risk Management</h4>
+            <label>Max Risk Per Trade (%)
+                <input type="number" id="set_max_risk_per_trade_pct" step="0.1" min="0.1" max="10">
+            </label>
+            <label>Max Total Exposure (%)
+                <input type="number" id="set_max_total_exposure_pct" step="1" min="1" max="100">
+            </label>
+            <label>Max Concurrent Positions
+                <input type="number" id="set_max_concurrent_positions" step="1" min="1" max="20">
+            </label>
+            <label>Max Drawdown (%)
+                <input type="number" id="set_max_drawdown_pct" step="1" min="1" max="100">
+            </label>
+            <label>Default Leverage
+                <input type="number" id="set_default_leverage" step="1" min="1" max="10">
+            </label>
+            <label>Min Risk/Reward Ratio
+                <input type="number" id="set_min_risk_reward_ratio" step="0.1" min="0.5" max="10">
+            </label>
+            <label>Min Confidence
+                <input type="number" id="set_min_confidence" step="0.05" min="0" max="1">
+            </label>
+        </div>
+        <div class="settings-group">
+            <h4>Liquidity Filter</h4>
+            <label>Min Volume 24h (USDT)
+                <input type="number" id="set_min_volume_24h_usdt" step="1000000" min="0">
+            </label>
+            <label>Max Volume 24h (USDT)
+                <input type="number" id="set_max_volume_24h_usdt" step="1000000" min="0">
+            </label>
+            <span class="settings-hint">0 = disabled</span>
+        </div>
+        <div class="settings-group">
+            <h4>SL / TP</h4>
+            <label>SL ATR Multiplier
+                <input type="number" id="set_sl_atr_multiplier" step="0.1" min="0.5" max="5">
+            </label>
+            <label>TP ATR Multiplier
+                <input type="number" id="set_tp_atr_multiplier" step="0.1" min="0.5" max="10">
+            </label>
+            <label class="checkbox-label">
+                <input type="checkbox" id="set_trailing_stop_enabled">
+                Trailing Stop Enabled
+            </label>
+            <label>Trailing Stop ATR Multiplier
+                <input type="number" id="set_trailing_stop_atr_multiplier" step="0.1" min="0.5" max="5">
+            </label>
+        </div>
+        <div class="settings-group">
+            <h4>LLM</h4>
+            <label>Temperature
+                <input type="number" id="set_llm_temperature" step="0.05" min="0" max="2">
+            </label>
+        </div>
+    </div>
+    <div class="settings-footer">
+        <button class="btn-save-settings" onclick="saveSettings()">Save Settings</button>
+    </div>
+</div>
+
+<!-- Toast Container -->
+<div id="toastContainer" class="toast-container"></div>
 
 <script src="/static/js/dashboard.js"></script>
 </body>

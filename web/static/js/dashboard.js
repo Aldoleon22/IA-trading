@@ -9,6 +9,10 @@ let candleSeries = null;
 let volumeSeries = null;
 let state = {};
 
+// History state
+let historyMode = 'ws'; // 'ws' = WebSocket live, 'api' = paginated API
+let currentHistoryPage = 1;
+
 // ---- WebSocket ----
 function connectWebSocket() {
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -62,8 +66,10 @@ function updateDashboard(data) {
     // Positions table
     updatePositions(data.positions || []);
 
-    // Trade history
-    updateHistory(data.history || []);
+    // Trade history (only update if in WS mode)
+    if (historyMode === 'ws') {
+        updateHistory(data.history || []);
+    }
 
     // Chart
     updateChart(data.chart_data || {});
@@ -176,10 +182,10 @@ function updateSignals(signals) {
                 </div>
                 ${(conf * 100).toFixed(0)}%
             </td>
-            <td>${s.entry_price ? '$' + formatNum(s.entry_price) : '—'}</td>
-            <td style="color:var(--red)">${s.stop_loss ? '$' + formatNum(s.stop_loss) : '—'}</td>
-            <td style="color:var(--green)">${s.take_profit ? '$' + formatNum(s.take_profit) : '—'}</td>
-            <td class="reasoning" title="${escapeHtml(s.reasoning || '')}">${s.reasoning || '—'}</td>
+            <td>${s.entry_price ? '$' + formatNum(s.entry_price) : '\u2014'}</td>
+            <td style="color:var(--red)">${s.stop_loss ? '$' + formatNum(s.stop_loss) : '\u2014'}</td>
+            <td style="color:var(--green)">${s.take_profit ? '$' + formatNum(s.take_profit) : '\u2014'}</td>
+            <td class="reasoning" title="${escapeHtml(s.reasoning || '')}">${s.reasoning || '\u2014'}</td>
         </tr>`;
     }).join('');
 }
@@ -190,7 +196,7 @@ function updatePositions(positions) {
     if (!tbody) return;
 
     if (!positions.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Aucune position ouverte</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="empty-state">Aucune position ouverte</td></tr>';
         return;
     }
 
@@ -209,39 +215,221 @@ function updatePositions(positions) {
             <td class="${pnlClass}">${pnlSign}${p.pnl_pct?.toFixed(1)}%</td>
             <td>${p.leverage}x</td>
             <td style="color:var(--text-dim)">${p.duration_min?.toFixed(0)}m</td>
+            <td><button class="btn-close-position" onclick="closePosition('${p.symbol}')">Close</button></td>
         </tr>`;
     }).join('');
 }
 
+// ---- Close Position ----
+async function closePosition(symbol) {
+    if (!confirm(`Close position ${symbol}?`)) return;
+
+    try {
+        const res = await fetch(`/api/positions/${symbol}/close`, { method: 'POST' });
+        const data = await res.json();
+
+        if (data.success) {
+            showToast(`Position ${symbol} closed`, 'success');
+        } else {
+            showToast(data.error || 'Failed to close position', 'error');
+        }
+    } catch (e) {
+        showToast('Network error', 'error');
+    }
+}
+
 // ---- Trade History ----
+function renderHistoryRow(t) {
+    const pnlClass = t.pnl >= 0 ? 'positive' : 'negative';
+    const rowClass = t.pnl >= 0 ? 'trade-win' : 'trade-loss';
+    const pnlSign = t.pnl >= 0 ? '+' : '';
+    const reasonIcon = t.exit_reason === 'TAKE_PROFIT' ? '&#10003;' :
+                      t.exit_reason === 'STOP_LOSS' ? '&#10007;' :
+                      t.exit_reason === 'TRAILING_STOP' ? '&#8635;' : '&#9679;';
+    const d = new Date(t.closed_at);
+
+    return `<tr class="${rowClass}">
+        <td><strong>${t.symbol}</strong></td>
+        <td class="${t.side === 'LONG' ? 'signal-long' : 'signal-short'}">${t.side}</td>
+        <td>$${formatNum(t.entry_price)} &rarr; $${formatNum(t.exit_price)}</td>
+        <td class="${pnlClass}">${pnlSign}$${formatNum(t.pnl)}</td>
+        <td class="${pnlClass}">${pnlSign}${t.pnl_pct?.toFixed(1)}%</td>
+        <td>${t.leverage || '-'}x</td>
+        <td>${reasonIcon} ${t.exit_reason.replace('_', ' ')}</td>
+        <td style="color:var(--text-dim)">${d.toLocaleTimeString()}</td>
+    </tr>`;
+}
+
 function updateHistory(history) {
     const tbody = document.getElementById('historyBody');
     if (!tbody) return;
 
     if (!history.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">Aucun trade terminé</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Aucun trade termine</td></tr>';
         return;
     }
 
-    tbody.innerHTML = history.slice().reverse().map(t => {
-        const pnlClass = t.pnl >= 0 ? 'positive' : 'negative';
-        const rowClass = t.pnl >= 0 ? 'trade-win' : 'trade-loss';
-        const pnlSign = t.pnl >= 0 ? '+' : '';
-        const reasonIcon = t.exit_reason === 'TAKE_PROFIT' ? '&#10003;' :
-                          t.exit_reason === 'STOP_LOSS' ? '&#10007;' :
-                          t.exit_reason === 'TRAILING_STOP' ? '&#8635;' : '&#9679;';
-        const d = new Date(t.closed_at);
+    tbody.innerHTML = history.slice().reverse().map(t => renderHistoryRow(t)).join('');
+}
 
-        return `<tr class="${rowClass}">
-            <td><strong>${t.symbol}</strong></td>
-            <td class="${t.side === 'LONG' ? 'signal-long' : 'signal-short'}">${t.side}</td>
-            <td>$${formatNum(t.entry_price)} &rarr; $${formatNum(t.exit_price)}</td>
-            <td class="${pnlClass}">${pnlSign}$${formatNum(t.pnl)}</td>
-            <td class="${pnlClass}">${pnlSign}${t.pnl_pct?.toFixed(1)}%</td>
-            <td>${reasonIcon} ${t.exit_reason.replace('_', ' ')}</td>
-            <td style="color:var(--text-dim)">${d.toLocaleTimeString()}</td>
-        </tr>`;
-    }).join('');
+// ---- History: API mode (paginated) ----
+function toggleHistoryMode() {
+    const btn = document.getElementById('historyToggle');
+    const filters = document.getElementById('historyFilters');
+    const pagination = document.getElementById('historyPagination');
+
+    if (historyMode === 'ws') {
+        historyMode = 'api';
+        btn.textContent = 'Live View';
+        filters.style.display = 'flex';
+        pagination.style.display = 'flex';
+        loadHistory(1);
+    } else {
+        historyMode = 'ws';
+        btn.textContent = 'View All';
+        filters.style.display = 'none';
+        pagination.style.display = 'none';
+        // Next WS update will refresh
+    }
+}
+
+async function loadHistory(page) {
+    if (page < 1) return;
+    currentHistoryPage = page;
+
+    const side = document.getElementById('filterSide')?.value || 'all';
+    const symbol = document.getElementById('filterSymbol')?.value || 'all';
+
+    try {
+        const res = await fetch(`/api/history?page=${page}&per_page=50&side=${side}&symbol=${symbol}`);
+        const data = await res.json();
+
+        const tbody = document.getElementById('historyBody');
+        if (!tbody) return;
+
+        if (!data.trades || !data.trades.length) {
+            tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Aucun trade trouve</td></tr>';
+        } else {
+            tbody.innerHTML = data.trades.map(t => renderHistoryRow(t)).join('');
+        }
+
+        // Update pagination
+        document.getElementById('pageInfo').textContent = `Page ${data.page} / ${data.total_pages} (${data.total} trades)`;
+        document.getElementById('prevPage').disabled = data.page <= 1;
+        document.getElementById('nextPage').disabled = data.page >= data.total_pages;
+
+        // Update symbol filter dropdown
+        const symbolSelect = document.getElementById('filterSymbol');
+        const currentVal = symbolSelect.value;
+        if (data.symbols && symbolSelect.options.length <= 1) {
+            data.symbols.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s;
+                opt.textContent = s;
+                symbolSelect.appendChild(opt);
+            });
+        }
+        symbolSelect.value = currentVal;
+    } catch (e) {
+        console.error('Failed to load history:', e);
+    }
+}
+
+function exportCSV() {
+    window.location.href = '/api/history/export';
+}
+
+// ---- Settings Panel ----
+function toggleSettings() {
+    const panel = document.getElementById('settingsPanel');
+    const overlay = document.getElementById('settingsOverlay');
+    const isOpen = panel.classList.contains('open');
+
+    if (isOpen) {
+        panel.classList.remove('open');
+        overlay.classList.remove('open');
+    } else {
+        panel.classList.add('open');
+        overlay.classList.add('open');
+        loadSettings();
+    }
+}
+
+async function loadSettings() {
+    try {
+        const res = await fetch('/api/settings');
+        const data = await res.json();
+
+        for (const [key, value] of Object.entries(data)) {
+            const el = document.getElementById('set_' + key);
+            if (!el) continue;
+            if (el.type === 'checkbox') {
+                el.checked = value;
+            } else {
+                el.value = value;
+            }
+        }
+    } catch (e) {
+        showToast('Failed to load settings', 'error');
+    }
+}
+
+async function saveSettings() {
+    const fields = [
+        'max_risk_per_trade_pct', 'max_total_exposure_pct', 'max_concurrent_positions',
+        'max_drawdown_pct', 'default_leverage', 'min_risk_reward_ratio', 'min_confidence',
+        'min_volume_24h_usdt', 'max_volume_24h_usdt',
+        'sl_atr_multiplier', 'tp_atr_multiplier', 'trailing_stop_enabled',
+        'trailing_stop_atr_multiplier', 'llm_temperature',
+    ];
+
+    const body = {};
+    for (const key of fields) {
+        const el = document.getElementById('set_' + key);
+        if (!el) continue;
+        if (el.type === 'checkbox') {
+            body[key] = el.checked;
+        } else {
+            body[key] = parseFloat(el.value);
+        }
+    }
+
+    try {
+        const res = await fetch('/api/settings', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        const data = await res.json();
+
+        if (data.errors && Object.keys(data.errors).length > 0) {
+            const msgs = Object.entries(data.errors).map(([k, v]) => `${k}: ${v}`).join(', ');
+            showToast(`Errors: ${msgs}`, 'error');
+        } else {
+            showToast('Settings saved', 'success');
+        }
+    } catch (e) {
+        showToast('Failed to save settings', 'error');
+    }
+}
+
+// ---- Toast Notifications ----
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    // Trigger animation
+    requestAnimationFrame(() => toast.classList.add('show'));
+
+    setTimeout(() => {
+        toast.classList.remove('show');
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
 }
 
 // ---- Chart (TradingView Lightweight Charts) ----

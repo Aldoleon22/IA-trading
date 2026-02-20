@@ -10,6 +10,7 @@ from analysis.prompt_builder import PromptBuilder
 from analysis.response_parser import ResponseParser
 from analysis.signal import TradingSignal
 from config.settings import BotSettings
+from config.trading_pairs import get_pair_config
 from data.candle_store import CandleStore
 from data.market_data import MarketDataClient
 from execution.order_manager import OrderManager
@@ -293,6 +294,10 @@ class TradingEngine:
         except Exception:
             pass
 
+        # 2b. Vérification liquidité (volume 24h)
+        if not self._check_volume(symbol, volume_24h):
+            return
+
         # 3. Agrégation multi-timeframe
         context = self.mtf_analyzer.aggregate(
             symbol=symbol,
@@ -421,6 +426,38 @@ class TradingEngine:
             self.risk_manager.check_drawdown(equity)
 
         self._notify_update()
+
+    def _check_volume(self, symbol: str, volume_24h: float) -> bool:
+        """Vérifie que le volume 24h est dans les limites configurées.
+
+        Utilise la config par paire si définie, sinon les paramètres globaux.
+        Retourne True si le volume est acceptable, False sinon.
+        """
+        pair_cfg = get_pair_config(symbol)
+
+        # Min volume : priorité paire > global
+        min_vol = pair_cfg.min_volume_24h_usdt or self.settings.min_volume_24h_usdt
+        if min_vol > 0 and volume_24h < min_vol:
+            logger.info(
+                "signal_skipped_low_volume",
+                symbol=symbol,
+                volume_24h=round(volume_24h, 0),
+                min_required=min_vol,
+            )
+            return False
+
+        # Max volume : priorité paire > global
+        max_vol = pair_cfg.max_volume_24h_usdt or self.settings.max_volume_24h_usdt
+        if max_vol > 0 and volume_24h > max_vol:
+            logger.info(
+                "signal_skipped_high_volume",
+                symbol=symbol,
+                volume_24h=round(volume_24h, 0),
+                max_allowed=max_vol,
+            )
+            return False
+
+        return True
 
     def _update_trailing_stop(self, symbol: str, current_price: float) -> None:
         """Met à jour le trailing stop basé sur l'ATR."""

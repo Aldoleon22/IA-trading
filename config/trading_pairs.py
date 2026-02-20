@@ -8,7 +8,8 @@ class PairConfig(BaseModel):
 
     symbol: str
     max_leverage: int = 5
-    min_volume_24h_usdt: float = 50_000_000
+    min_volume_24h_usdt: float = 50_000_000  # Override par paire (0 = utiliser global)
+    max_volume_24h_usdt: float = 0  # Override par paire (0 = utiliser global)
     sl_atr_mult_override: float | None = None
     tp_atr_mult_override: float | None = None
     enabled: bool = True
